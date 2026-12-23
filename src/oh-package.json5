@@ -1,0 +1,10 @@
+{
+  "modelVersion": "6.0.0",
+  "name": "jarvis-watch",
+  "version": "0.1.0",
+  "description": "JARVIS 鸿蒙手表版（WATCH 6）",
+  "main": "",
+  "author": "jarvis-watch contributors",
+  "license": "MIT",
+  "dependencies": {}
+}

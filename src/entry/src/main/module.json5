@@ -1,0 +1,78 @@
+{
+  "module": {
+    "name": "entry",
+    "type": "entry",
+    "description": "$string:module_desc",
+    "mainElement": "EntryAbility",
+    "deviceTypes": ["wearable"],
+    "deliveryWithInstall": true,
+    "installationFree": false,
+    "pages": "$profile:main_pages",
+    "abilities": [
+      {
+        "name": "EntryAbility",
+        "srcEntry": "./ets/entryability/EntryAbility.ets",
+        "description": "$string:EntryAbility_desc",
+        "icon": "$media:app_icon",
+        "label": "$string:EntryAbility_label",
+        "startWindowIcon": "$media:app_icon",
+        "startWindowBackground": "$color:start_window_background",
+        "exported": true,
+        "launchType": "singleton",
+        "backgroundModes": ["audioRecording"],
+        "skills": [
+          {
+            "entities": ["entity.system.home"],
+            "actions": ["ohos.want.action.home"]
+          }
+        ]
+      }
+    ],
+    "extensionAbilities": [
+      {
+        "name": "JarvisFormAbility",
+        "srcEntry": "./ets/form/JarvisFormAbility.ets",
+        "label": "$string:JarvisFormAbility_label",
+        "description": "$string:JarvisFormAbility_desc",
+        "type": "form",
+        "metadata": [
+          {
+            "name": "ohos.extension.form",
+            "resource": "$profile:form_config"
+          }
+        ]
+      }
+    ],
+    "requestPermissions": [
+      { "name": "ohos.permission.INTERNET" },
+      {
+        "name": "ohos.permission.MICROPHONE",
+        "reason": "$string:mic_reason",
+        "usedScene": {
+          "abilities": ["EntryAbility"],
+          "when": "inuse"
+        }
+      },
+      { "name": "ohos.permission.KEEP_BACKGROUND_RUNNING" }
+    ],
+    "metadata": [
+      {
+        "name": "ohos.network.config",
+        "resource": "$profile:network_config"
+      },
+      // Wear Engine：允许手机 jarvis-phone 拉起本应用；被拉起时等待本端注册好消息接收器
+      {
+        "name": "wearEngineRemoteAppNameList",
+        "value": "com.ronnie.jarvisphone"
+      },
+      {
+        "name": "wearEngineUIAbilityName",
+        "value": "EntryAbility"
+      },
+      {
+        "name": "wearEngineAwaitRegisterReceiver",
+        "value": "true"
+      }
+    ]
+  }
+}

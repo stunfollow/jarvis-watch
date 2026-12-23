@@ -1,0 +1,36 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "JARVIS 手表版"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "JARVIS 手表主界面"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "JARVIS"
+    },
+    {
+      "name": "mic_reason",
+      "value": "用于把你的语音指令转成文字，发送给手机端的 JARVIS"
+    },
+    {
+      "name": "JarvisFormAbility_label",
+      "value": "JARVIS 卡片"
+    },
+    {
+      "name": "JarvisFormAbility_desc",
+      "value": "JARVIS 手表状态卡片"
+    },
+    {
+      "name": "JarvisCard_display_name",
+      "value": "JARVIS"
+    },
+    {
+      "name": "JarvisCard_desc",
+      "value": "显示 JARVIS 状态和最近回复，点一下打开应用"
+    }
+  ]
+}
