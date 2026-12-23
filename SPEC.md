@@ -1,234 +1,234 @@
-# JARVIS Watch Requirements Document (WATCH 6)
+# JARVIS 手表版需求文档（WATCH 6）
 
-- Version: 0.1
-- Date: 2026-12-08
-- Status: Requirements review
-- Target device: HUAWEI WATCH 6 (HarmonyOS 7.0, API 26, wearable, 466×466 round screen)
-- Related project: jarvis-phone (phone side completed; this document defines only the watch side and the new phone bridge parts)
-- Implementer: Jarvis APP team
-
----
-
-## 0. One-liner
-
-The watch is responsible for "usable as soon as you raise your wrist"; the phone is responsible for "actually doing the work"; both ends share the same topic and sync bidirectionally; continuous mode is independent on each end, with only one microphone and one speaker active at any time.
+- 版本：0.1
+- 日期：2026-12-08
+- 状态：需求评审
+- 目标设备：HUAWEI WATCH 6（HarmonyOS 7.0，API 26，wearable，466×466 圆屏）
+- 关联项目：jarvis-phone（手机端已完成；本文只定义手表端和手机桥接的新增部分）
+- 实施方：Jarvis APP 团队
 
 ---
 
-## 1. Background and goals
+## 0. 一句话
 
-WATCH 6 is a HarmonyOS 7.0 wearable (ArkTS Stage) and can install self-signed debug HAPs. The watch does not run ASR/TTS: Core Speech Kit officially does not support wearable; the Hub is on Tailscale `100.x`, and the watch does not install Tailscale. Therefore the watch is a thin client, and the phone is the brain and network relay.
-
-Goals:
-
-1. Raise your wrist to enter JARVIS and have a continuous conversation, without tapping once per sentence.
-2. When the watch and phone enter the same topic, messages, status, and streaming text sync bidirectionally with latency ≤ 1 second.
-3. Mis-speaking, wanting to interrupt, wanting to exit: all have clear operations that don't misfire.
-4. Continuous mode is fully independent on both ends: enabling continuous on the phone does not trigger the watch, and enabling continuous on the watch does not trigger the phone.
-5. The watch uses voice input only and displays text; the phone keeps both text and voice modes.
+手表负责“抬手就能用”，手机负责“真正会干活”；两端同一话题、双向同步；连续模式各自独立，同一时刻只有一个麦克风和一个喇叭。
 
 ---
 
-## 2. Non-goals (not in v1)
+## 1. 背景与目标
 
-- Watch working independently of the phone
-- Watch installing Tailscale or connecting directly to the Hub
-- Watch running Core Speech Kit / local TTS
-- Watch TUI, ArkWeb terminal
-- Watch text input, keyboard
-- Retracting sent messages (Hub does not have this capability yet)
-- Publishing to the app market (v1 only does real-device verification with debug HAP)
+WATCH 6 是 HarmonyOS 7.0 的 wearable（ArkTS Stage），可以安装自签名 debug HAP。手表不跑 ASR/TTS：Core Speech Kit 官方不支持 wearable；Hub 在 Tailscale `100.x`，手表不装 Tailscale。因此手表做成薄客户端，手机做大脑和网络中转。
+
+目标：
+
+1. 抬腕即可进入 JARVIS，连续对话，不用每句点一下。
+2. 手表和手机进入同一个话题时，消息、状态、流式文本双向同步，延迟 ≤ 1 秒。
+3. 说错、想插话、想退出，都有明确且不误触的操作。
+4. 连续模式两端完全独立：手机开连续不会带动手表，手表开连续不会带动手机。
+5. 手表只用语音输入、文字显示；手机保留文字和语音两种模式。
 
 ---
 
-## 3. Terminology
+## 2. 非目标（v1 不做）
 
-| Term | Meaning |
+- 手表脱离手机独立工作
+- 手表安装 Tailscale 或直连 Hub
+- 手表端跑 Core Speech Kit / 本地 TTS
+- 手表端 TUI、ArkWeb 终端
+- 手表端文字输入、键盘
+- 已发送消息的撤回（Hub 暂无该能力）
+- 上架应用市场（v1 只做 debug HAP 真机验证）
+
+---
+
+## 3. 术语
+
+| 术语 | 含义 |
 |---|---|
-| Watch side | `com.ronnie.jarviswatch`, independent HAP, independent signing |
-| Phone bridge | New watch service module inside jarvis-phone, responsible for P2P, audio ownership, event dispatch |
-| Hub | jarvis-backend Hub gateway, single source of truth for conversations and Agents |
-| Continuous mode | A loop that, once enabled, automatically "listen → send → answer → listen again" |
-| ESC | Stop the current answer / cancel the current sentence, without exiting continuous mode |
-| audioOwner | The only end currently owning the microphone and sound output: `phone / watch / none` |
-| pinned Agent | The Agent list pinned on the phone; the watch syncs it read-only |
+| 手表端 | `com.ronnie.jarviswatch`，独立 HAP、独立签名 |
+| 手机桥接 | jarvis-phone 内新增的手表服务模块，负责 P2P、音频所有权、事件分发 |
+| Hub | jarvis-backend Hub 网关，对话与 Agent 的唯一事实源 |
+| 连续模式 | 一次开启后自动“听 → 发 → 答 → 再听”的循环 |
+| ESC | 停当前回答 / 取消当前句，不退出连续模式 |
+| audioOwner | 当前唯一拥有麦克风和出声权的端：`phone / watch / none` |
+| pinned Agent | 手机端 pin 的 Agent 列表，手表只读同步 |
 
 ---
 
-## 4. Overall architecture
+## 4. 总体架构
 
 ```
-Watch app (ArkTS / wearable)
-  ├─ Face (eyes + mouth) + status text + text area
-  ├─ Watch microphone AudioCapturer
-  ├─ P2P client
-  └─ Local state machine
-        ⇅ Wear Engine P2P (message 4KB, file 100MB)
-Phone jarvis-phone
-  ├─ Watch bridge service (new)
-  ├─ Audio ownership / event log / topic resolution
-  ├─ Existing VoicePipeline (ASR/TTS)
-  └─ Existing HubClient
+手表 App（ArkTS / wearable）
+  ├─ 脸（眼睛 + 嘴）+ 状态文字 + 文字区
+  ├─ 手表麦克风 AudioCapturer
+  ├─ P2P 客户端
+  └─ 本地状态机
+        ⇅ Wear Engine P2P（消息 4KB，文件 100MB）
+手机 jarvis-phone
+  ├─ 手表桥接服务（新增）
+  ├─ 音频所有权 / 事件日志 / 话题解析
+  ├─ 现有 VoicePipeline（ASR/TTS）
+  └─ 现有 HubClient
         ⇅ Tailscale 100.x
-Hub (jarvis-backend)
+Hub（jarvis-backend）
 ```
 
-Responsibilities:
+职责：
 
-| Component | Responsible for | Not responsible for |
+| 组件 | 负责 | 不负责 |
 |---|---|---|
-| Watch app | UI, animation, PTT/ESC, watch mic capture, P2P client, local cache | ASR, TTS, direct Hub connection, auth, topic storage |
-| Phone bridge | P2P server, audioOwner, event log, topic/Agent resolution, serialization | Watch UI |
-| Phone VoicePipeline | ASR, TTS, continuous loop, queue | Watch animation |
-| Hub | Sessions, messages, Agents, streaming answers | Device-side state |
+| 手表 App | UI、动画、PTT/ESC、手表麦采集、P2P 客户端、本地缓存 | ASR、TTS、Hub 直连、鉴权、话题存储 |
+| 手机桥接 | P2P 服务端、audioOwner、事件日志、话题/Agent 解析、串行化 | 手表 UI |
+| 手机 VoicePipeline | ASR、TTS、连续循环、队列 | 手表动画 |
+| Hub | 会话、消息、Agent、流式回答 | 设备侧状态 |
 
 ---
 
-## 5. Functional requirements
+## 5. 功能需求
 
-### R1 Installation and launch
+### R1 安装与启动
 
-- The watch side uses `deviceTypes: ["wearable"]`, ArkTS Stage, `compatibleSdkVersion 26.0.0`.
-- bundleName: `com.ronnie.jarviswatch`, **independent debug certificate and profile, never reuse jarvis-phone's certificate**.
-- Installation path: watch developer mode → HDC debugging / WLAN debugging → `hdc tconn <IP>:5555` → `hdc shell bm get -u` to get the UDID → register the debug device on AGC → sign → `hdc install -r`.
-- First launch: request microphone permission; check the P2P connection to the phone; if not connected show "connect phone first".
-- The phone must have the matching version of jarvis-phone installed, and the Wear Engine capability must be applied for on AGC.
+- 手表端使用 `deviceTypes: ["wearable"]`，ArkTS Stage，`compatibleSdkVersion 26.0.0`。
+- bundleName：`com.ronnie.jarviswatch`，**独立 debug 证书和 profile，绝不复用 jarvis-phone 的证书**。
+- 安装路径：手表开发者模式 → HDC 调试 / WLAN 调试 → `hdc tconn <IP>:5555` → `hdc shell bm get -u` 取 UDID → AGC 注册 debug 设备 → 签名 → `hdc install -r`。
+- 首次启动：请求麦克风权限；检查与手机的 P2P 连接；未连接时显示“先连手机”。
+- 手机端必须安装对应版本的 jarvis-phone，并在 AGC 完成 Wear Engine 能力申请。
 
-### R2 Connection and reconnection
+### R2 连接与重连
 
-- Connect to the phone bridge when the watch app opens; disconnect when it closes, with no background resident sync.
-- Prerequisite: **the phone bridge process must be running**. The phone app does not need to be in the foreground; lock screen/background is fine, but it must be kept alive by a long-running task and show a persistent notification.
-- After the phone app is swiped away from recents, force-stopped, or restarted: the bridge does not exist and the watch is unavailable; the watch shows "Phone app not running, please open the phone app", with no silent failure.
-- Optional: apply for Wear Engine "launch specified app on paired device" so the watch can launch the phone app; not mandatory in v1, requires real-device verification of screen-on and cold-start experience.
-- Connected: show the latest topic and the latest 20 messages; the top shows Agent · Topic.
-- Disconnect: show "Phone disconnected" and keep the last local state; after recovery, catch up by cursor with no loss and no duplication.
-- Phone app killed: the watch prompts "Phone app not running" and does not auto-launch the phone (unless startRemoteApp is separately applied for and accepted later).
+- 手表 App 打开时连接手机桥接；关闭时断开，不做后台常驻同步。
+- 前提：**手机桥接进程必须在运行**。手机 App 在前台不是必须，锁屏/后台可以，但必须由长时任务保活并显示常驻通知。
+- 手机 App 从最近任务划掉、强制停止或重启后：桥接不存在，手表不可用；手表显示“手机端未运行，请打开手机 App”，不静默失败。
+- 可选：申请 Wear Engine「拉起已配对设备的指定应用」，由手表拉起手机 App；v1 不作为必须项，需真机验证亮屏与冷启动体验。
+- 连接成功：显示最近话题和最近 20 条消息，顶部显示 Agent · 话题。
+- 断连：显示“手机断开”，保留本地最后状态；恢复后按游标补齐，不丢不重。
+- 手机 App 被杀：手表提示“手机端未运行”，不自动拉起手机（除非后续单独申请 startRemoteApp 并验收）。
 
-### R3 Continuous mode (core)
+### R3 连续模式（核心）
 
-**The toggle is controlled only by "tap face".**
+**开关只由“点脸”控制。**
 
-- Mode off (idle): tap face → enter continuous mode, start listening.
-- Mode on (listening/thinking/speaking): tap face → exit continuous mode, stop capture, stop TTS, release audioOwner.
-- While the phone is in a continuous conversation, tapping the face on the watch → only prompts "Phone is in continuous conversation, stop on phone first"; no enter, no preempt.
-- While the watch is in a continuous conversation, tapping start on the phone → only prompts "Watch is in continuous conversation"; no enter, no preempt.
-- No speech recognized for 30 consecutive seconds → auto-exit continuous mode, haptic prompt, return to idle face.
+- 模式关（待机）：点脸 → 进入连续模式，开始听。
+- 模式开（在听/在想/在说）：点脸 → 退出连续模式，停止收音、停止 TTS、释放 audioOwner。
+- 手机正在连续对话时，手表点脸 → 只提示“手机正在连续对话，先在手机停”，不进入、不抢。
+- 手表正在连续对话时，手机点开始 → 只提示“手表正在连续对话”，不进入、不抢。
+- 连续 30 秒没有识别到语音 → 自动退出连续模式，震动提示，回到待机脸。
 
-Continuous mode loop:
+连续模式循环：
 
 ```
-Listen → auto-send after 1.2s of silence → Thinking → Speaking → auto back to Listen
+听 → 静音 1.2 秒自动发送 → 在想 → 在说 → 自动回到听
 ```
 
-### R4 Voice input
+### R4 语音输入
 
-- The watch continuous mode uses the **watch microphone** for capture; the phone microphone must be released.
-- Audio: 16kHz, mono, 16bit PCM; chunked at 4KB over P2P; phone-side ASR.
-- Real-time recognition intermediate results are returned to the watch and shown in the text area.
-- 1.2s of silence auto-ends and sends; max 20s per sentence as fallback.
-- The watch shows "Listening", and the mouth renders a volume waveform.
-- Cancel: single tap on the text area (see R5), does not send, continues listening.
+- 手表连续模式使用**手表麦克风**采集，手机麦克风必须释放。
+- 音频：16kHz、单声道、16bit PCM；按 4KB 分片走 P2P；手机端 ASR。
+- 实时识别中间结果回传手表，文字区显示。
+- 静音 1.2 秒自动结束并发送；最长单句 20 秒兜底。
+- 手表端显示“在听”，嘴部做音量波形。
+- 取消：点文字区一下（见 R5），不发送，继续听。
 
 ### R5 ESC
 
-**The text area only does ESC and never changes continuous mode.**
+**文字区只做 ESC，永远不改变连续模式。**
 
-| Current state | Tap text area 1x | Tap text area 2x |
+| 当前状态 | 点文字区 1 下 | 点文字区 2 下 |
 |---|---|---|
-| Continuous mode off (idle) | Prompt "tap face to start" | Same as left |
-| Listening | Cancel the current sentence, don't send, keep listening | Cancel and clear local pending send, keep listening |
-| Thinking | Stop the current answer, stay in continuous mode, keep listening | Stop and clear local pending send, stay in continuous mode |
-| Speaking | Stop TTS, stay in continuous mode, keep listening | Stop TTS and clear local pending send, stay in continuous mode |
+| 连续模式关（待机） | 提示“点脸开始” | 同左 |
+| 在听 | 取消当前这句，不发送，继续听 | 取消并清空本端待发，继续听 |
+| 在想 | 停当前回答，留在连续模式，继续听 | 停并清空本端待发，留在连续模式 |
+| 在说 | 停 TTS，留在连续模式，继续听 | 停 TTS 并清空本端待发，留在连续模式 |
 
-- Single tap = press ESC once; double tap = press ESC twice.
-- Double tap does not clear the other end's topic queue, only clears local pending send.
-- Sent messages are not retracted; correct mistakes with the next sentence.
-- Text scrolling uses the crown, not finger drag, to avoid conflict with taps.
+- 单击 = 按一下 ESC；双击 = 按两下 ESC。
+- 双击不清另一端的话题队列，只清本端待发。
+- 已发送的消息不撤回；说错了用下一句纠正。
+- 文字滚动用表冠，不用手指拖，避免和点击冲突。
 
-### R6 Output
+### R6 输出
 
-- v1 uniformly uses **phone TTS for sound**; the watch only displays text and makes no sound.
-- Both phone continuous mode and watch continuous mode follow this rule, avoiding double sound.
-- In watch continuous mode the phone acts only as "ASR + TTS + Hub relay"; the phone UI shows "Watch is listening", does not auto-enter continuous, and does not auto-open the mic.
-- v1.1 optional: watch sound (phone synthesized audio → P2P file → watch playback), not a v1 acceptance item.
+- v1 统一由**手机 TTS 出声**；手表只显示文字，不出声。
+- 手机连续模式和手表连续模式都遵循这一条，避免双声。
+- 手机在手表连续模式下只当“ASR + TTS + Hub 中转”，手机 UI 显示“手表在听”，不自动进入连续、不自动开麦。
+- v1.1 可选：手表出声（手机合成音频 → P2P 文件 → 手表播放），不作为 v1 验收项。
 
-### R7 Sync
+### R7 同步
 
-- Hub is the only source of truth; the phone bridge is the sole subscriber and maintains an event log: `seq + messageId + topicId + agentId + status`.
-- The phone UI uses an in-process event bus; the watch uses P2P with a cursor.
-- Watch opens: pull the latest 20; swipe up to load more.
-- Streaming answer: both ends show the same incremental text; pushed in real time when the watch is in the foreground, with a 2s polling fallback kept on the phone.
-- Watch reconnect: sends `lastSeq`, the bridge resends; deduplicate by messageId.
-- Latency target: ≤ 1 second.
-- No background sync when the watch is closed; when the phone has new results it sends a system notification, which the watch system displays.
+- Hub 是唯一事实源；手机桥接是唯一订阅者，维护事件日志：`seq + messageId + topicId + agentId + status`。
+- 手机 UI 走进程内事件总线；手表走 P2P，带游标。
+- 手表打开：拉最近 20 条；上滑加载更多。
+- 流式回答：两端显示同一段增量文本；手表前台时实时推送，手机保留 2 秒轮询兜底。
+- 手表重连：发送 `lastSeq`，桥接补发；按 messageId 去重。
+- 延迟目标：≤ 1 秒。
+- 手表关闭时不后台同步；手机有新结果发系统通知，手表系统显示。
 
-### R8 Topics
+### R8 话题
 
-- Phone topics and watch topics are the same set of topics; source is just a label.
-- Default follows the current Agent's most recently active topic, which may be the phone's.
-- A 6vp dot before the topic row marks the source: watch / phone.
-- Tap a topic row → topic panel: latest 8 topics (phone + watch mixed), current highlighted, `+ New topic`.
-- Voice commands: `new topic`, `continue the phone one`, `back to watch topic`, `what topic is this`, `previous topic`.
-- A watch-created topic is named `WATCH · ...`; the phone displays it as usual, PC/TUI rename takes priority.
-- The same topic has only one writer at a time; watch writes queue or prompt while the phone is answering, and vice versa.
-- When the topic is in TUI mode, a watch write **only prompts and does not force a switch**:
-  - Prompt "This topic is in phone terminal mode, switch back to chat on the phone before sending"
-  - Recognized text is held for 5 minutes, with a "resend" option
-  - Phone optional light notification, no popup, no focus stealing
+- 手机话题和手表话题是同一份话题，来源只做标签。
+- 默认跟随当前 Agent 最近一次活跃话题，可能是手机的。
+- 话题行前 6vp 小圆点标来源：手表 / 手机。
+- 点话题行 → 话题面板：最近 8 个话题（手机+手表混合）、当前高亮、`＋ 新话题`。
+- 语音命令：`新话题`、`继续手机那个`、`回到手表话题`、`现在是什么话题`、`上一个话题`。
+- 手表新建话题命名 `WATCH · ...`；手机端照常显示，PC/TUI 改名优先。
+- 同一话题同一时刻只有一个 writer；手机在回答时手表写入排队或提示；反之亦然。
+- 话题在 TUI 模式时，手表写入**只提示、不强制切换**：
+  - 提示“这个话题在手机终端模式，回手机切回聊天后再发”
+  - 识别文本暂存 5 分钟，提供“重发”
+  - 手机端可选轻通知，不弹窗、不抢焦点
 
 ### R9 Agent
 
-- The watch syncs the phone's pinned Agent list, **no count limit**; pin/unpin only on the phone.
-- The phone's current pin limit (4) needs to be lifted or confirmed extensible, otherwise "unlimited" cannot be met.
-- Switch methods:
-  1. Voice: `switch host-b.demo-agent`
-  2. Tap the top Agent row → selection page: `ArcList`, current item auto-centered, crown scroll/tap select, swipe right to return
-- Cannot switch Agent while answering; prompt "Answering, stop first".
-- Each Agent has its own `WATCH ·` topic; switching Agent also switches topic.
-- When the current Agent is unpinned on the phone: fall back to the first pinned Agent and prompt.
+- 手表同步手机端 pinned Agent 列表，**不设数量上限**；pin/unpin 只在手机端操作。
+- 手机端当前 pin 上限（4 个）需要放开或确认可扩展，否则无法满足“不限量”。
+- 切换方式：
+  1. 语音：`换 host-b.demo-agent`
+  2. 点顶部 Agent 行 → 选择页：`ArcList`，当前项自动居中，表冠滚/点选，右滑返回
+- 回答中不允许切 Agent；提示“回答中，先停一下”。
+- 每个 Agent 独立 `WATCH ·` 话题；切 Agent 同时切话题。
+- 当前 Agent 被手机 unpin：回退到第一个 pinned Agent 并提示。
 
-### R10 Notifications
+### R10 通知
 
-- When the watch app is closed, the phone sends a system notification upon receiving an Agent result; the watch system displays it in sync.
-- Notifications only remind; no cross-device deep link is promised; tapping is handled by the system default.
-- After the watch app opens, sync by cursor to ensure content consistency.
+- 手表 App 关闭时，手机收到 Agent 结果发系统通知；手表系统同步显示。
+- 通知只做提醒，不承诺跨设备深链；点开由系统默认处理。
+- 手表 App 打开后按游标同步，保证内容一致。
 
-### R11 Approval
+### R11 审批
 
-- Simple yes/no approval: watch voice "approve/reject", or tap the text area to confirm; ones requiring secondary confirmation go back to the phone.
-- Multi-option, complex parameter, long-text approval: the watch only prompts "handle on phone" and performs no action.
+- 简单是/否审批：手表语音“批准/拒绝”，或点文字区确认；需要二次确认的，回手机处理。
+- 多选项、复杂参数、长文本审批：手表只提示“回手机处理”，不做操作。
 
-### R12 Errors and degradation
+### R12 错误与降级
 
-| Scenario | Watch behavior |
+| 场景 | 手表行为 |
 |---|---|
-| Phone not connected | "Phone disconnected", show local cache only, do not enter continuous mode |
-| P2P timeout | Retry 3 times, if still failing then prompt; do not auto-launch the phone |
-| Microphone not authorized | Prompt "Enable microphone in Settings", do not enter continuous mode |
-| ASR failure | Text area "Didn't catch that, say it again", stay in continuous mode |
-| TTS failure | Text displays as usual, phone prompts; watch does not block the next turn |
-| Hub error | Text area shows an error summary, ESC can stop |
-| Topic in TUI | Only prompt, no forced switch; text held for 5 minutes and can be resent |
-| Phone in continuous conversation | Tap face only prompts, no enter |
+| 手机未连接 | “手机断开”，只显示本地缓存，不进入连续模式 |
+| P2P 超时 | 重试 3 次，仍失败则提示；不自动拉起手机 |
+| 麦克风未授权 | 提示“去设置开麦克风”，不进入连续模式 |
+| ASR 失败 | 文字区“没听清，再说一次”，留在连续模式 |
+| TTS 失败 | 文字照常显示，手机提示；手表不阻塞下一轮 |
+| Hub 报错 | 文字区显示错误摘要，ESC 可停 |
+| 话题在 TUI | 只提示，不强切；文本暂存 5 分钟可重发 |
+| 手机在连续对话 | 点脸只提示，不进入 |
 
 ---
 
-## 6. UI specification
+## 6. UI 规格
 
-### 6.1 Canvas
+### 6.1 画布
 
-- 466×466 round screen; all content within a safe circle of diameter 200vp.
-- Pure black background; ASR recognition text and TTS/reply text uniformly white `#F2F5F8`; secondary text `#8A94A6`.
-- Status text uses semantic colors, distinguished from white body text:
-  - Idle: gray `#8A94A6`
-  - Listening: teal `#5ED3C6`
-  - Thinking: amber `#E8B45A`
-  - Speaking: blue `#7FB2FF`
-  - Error/rejected: red `#FF6B6B`
-- Each Agent has an accent color, used only for the top Agent marker and selection page dots; the face stays neutral.
-- System font; icons/expressions use flat SVG or ArkUI shapes; no emoji, no bitmaps.
+- 466×466 圆屏；所有内容在直径 200vp 的安全圆内。
+- 纯黑背景；ASR 识别文字、TTS/回复文字统一白色 `#F2F5F8`；次要文字 `#8A94A6`。
+- 状态文字用语义色，和白色正文区分：
+  - 待机：灰 `#8A94A6`
+  - 在听：青绿 `#5ED3C6`
+  - 在想：琥珀 `#E8B45A`
+  - 在说：蓝 `#7FB2FF`
+  - 出错/被拒绝：红 `#FF6B6B`
+- 每个 Agent 一个强调色，只用于顶部 Agent 标记和选择页圆点；脸保持中性色。
+- 系统字体；图标/表情用扁平 SVG 或 ArkUI 形状；不用 emoji、不用位图。
 
-### 6.2 Main screen
+### 6.2 主界面
 
 ```
         ╭──────────────────╮
@@ -238,129 +238,129 @@ Listen → auto-send after 1.2s of silence → Thinking → Speaking → auto ba
      │         ◉   ◉          │
      │          ‿             │
      │                        │
-     │   Listening            │
-     │   "Look this up..."    │
-     │   Remind me at 3 PM    │
+     │   正在听                 │
+     │   “帮我查一下…”          │
+     │   明天下午三点提醒我     │
       ╲                      ╱
         ╰──────────────────╯
 ```
 
-- Top two lines: Agent name 13fp (with ▾) + topic name 9.5fp (source dot).
-- Center: only two eyes and one mouth on a pure black background; no head outline, nose, or blush; the face is the continuous mode toggle, 96vp hit area.
-- Above the text area: one line of status text (Listening/Thinking/Speaking/Error), 10fp, in semantic color; below that is the white ASR/reply text.
-- Bottom: text area, 2 lines, 132vp wide, centered, 13fp; fades at both ends.
-- Bottom small hint: idle "tap face to start"; continuous "tap text to stop · tap face to exit".
-- Crown: scrolls text; does not switch Agent.
+- 顶部两行：Agent 名 13fp（带 ▾）+ 话题名 9.5fp（来源圆点）。
+- 中间：纯黑背景上只有两只眼睛和一张嘴；不画头部轮廓、鼻子、腮红；脸是连续模式开关，96vp 热区。
+- 文字区上方：一行状态文字（正在听/正在思考/正在说/出错），10fp，用语义色；下面才是白色 ASR/回复文字。
+- 底部：文字区，2 行，132vp 宽，居中，13fp；两端渐隐。
+- 底部小字提示：待机“点脸开始”；连续中“点文字停 · 点脸退出”。
+- 表冠：滚动文字；不切 Agent。
 
-### 6.3 Conversation page
+### 6.3 对话页
 
-- Enter by swiping up from the text area; round screen `ArcList`/`List`.
-- Show recent messages; user/Agent distinguished by accent dot and indentation, no large bubbles.
-- Keep Agent · Topic at the top; a floating microphone/status ball of 48vp at the bottom.
-- Crown scrolls history; swipe up to load more; swipe down to return to the main screen.
-- When the phone is writing show "Phone is answering"; when the watch is writing the phone shows "Watch is answering".
+- 从文字区上滑进入；圆屏 `ArcList`/`List`。
+- 显示最近消息，用户/Agent 用强调点和缩进区分，不做大气泡。
+- 顶部保留 Agent · 话题；底部悬浮麦克风/状态球 48vp。
+- 表冠滚历史；上滑加载更多；下滑返回主界面。
+- 手机在写时显示“手机正在回答”；手表在写时手机显示“手表回答中”。
 
-### 6.3.1 Circular adaptive text layout (implementation requirement)
+### 6.3.1 圆形自适应文字排版（实现要求）
 
-- M0 currently uses fixed demo text (widths 220/210/190/170/140/110vp), only to confirm visuals.
-- The real version must be adaptive:
-  - Per-line available width is computed from the circular safe area: `w(y) = 2 * sqrt(R² - (y - cy)²) - safeMargin`, then converted to vp; a fixed narrow 160vp column must not be used.
-  - Use the text measurement API to greedily wrap by each line's available width, with line width decreasing line by line; for Chinese text avoid leading punctuation (comma, period, exclamation mark, question mark, semicolon, colon, enumeration comma).
-  - Body max 5 lines; on overflow line 6 shows gray `… …`, indicating more content; crown scroll/page to view the rest.
-  - Re-layout when streaming answer increments arrive; must not clip.
-  - Font size 12fp, line height 14–15vp; long text prioritizes readability, do not force-squeeze characters.
-- Acceptance: replies of any length render within the round screen (wide top, narrow bottom); no left/right clipping, no leading punctuation; on overflow line 6 has `… …`.
+- M0 目前是固定演示文本（宽度 220/210/190/170/140/110vp），只用于确认视觉。
+- 真实版本必须自适应：
+  - 每行可用宽度按圆形安全区计算：`w(y) = 2 * sqrt(R² - (y - cy)²) - safeMargin`，再换算成 vp；不能固定用 160vp 窄列。
+  - 用文字测量 API 按每行可用宽度贪心断行，行宽逐行递减；中文避免行首标点（，。！？；：、）。
+  - 正文最多 5 行；溢出时第 6 行显示灰色 `… …`，提示还有内容；表冠滚动/分页查看剩余。
+  - 流式回答增量到达时重新排版；不能裁切。
+  - 字号 12fp、行高 14–15vp；长文本优先保证可读性，不强行压字。
+- 验收：任意长度的回复都能按圆屏上宽下窄显示；无左右裁切、无行首标点；溢出时第 6 行有 `… …`。
 
-### 6.4 Agent selection page
+### 6.4 Agent 选择页
 
 ```
         ╭──────────────────╮
-      ╱    Select Agent 3/12   ╲
-     │   ● host-a.Jarvis   Current │
+      ╱   选择 Agent 3/12   ╲
+     │   ● host-a.Jarvis   当前  │
      │   ○ host-b.demo-agent    │
      │   ○ host-b.Jarvis         │
      │   ○ ...               │
-     │      ↕ scroll crown   │
+     │      ↕ 表冠滚动        │
       ╲                      ╱
         ╰──────────────────╯
 ```
 
-- `ArcList`, 5 visible, current item auto-centered.
-- Order = phone pin order; unlimited, load on scroll.
-- Crown scroll, tap select, swipe right to return; ignores switch requests while answering.
+- `ArcList`，5 个可见，当前项自动居中。
+- 顺序 = 手机 pin 顺序；不限量，滚动加载。
+- 表冠滚、点选、右滑返回；回答中不响应切换。
 
-### 6.5 Topic panel
+### 6.5 话题面板
 
 ```
         ╭──────────────────╮
-      ╱   Topics · host-a.Jarvis  ╲
+      ╱   话题 · host-a.Jarvis  ╲
      │  ● WATCH · 21:30     │
-     │  ○ MBP · Today's work │
-     │  ○ MBP · Yesterday   │
-     │  + New topic         │
+     │  ○ MBP · 今天工作     │
+     │  ○ MBP · 昨天         │
+     │  ＋ 新话题            │
       ╲                      ╱
         ╰──────────────────╯
 ```
 
-- Latest 8, current highlighted, source dots distinguish them.
-- Tap to switch; swipe right to return; voice is the fastest path.
+- 最近 8 个，当前高亮，来源点区分。
+- 点选切换；右滑返回；语音是最快路径。
 
-### 6.6 Face animation (must keep)
+### 6.6 脸的动画（必须保留）
 
-The face is the product's identifying symbol, **not optional decoration**. All states must have expressions and blinking, not just text changes.
+脸是产品的识别符号，**不是可选装饰**。所有状态都要有表情和眨眼，不能只换文字。
 
-| State | Eyes | Mouth | Status text color | Extra |
+| 状态 | 眼睛 | 嘴 | 状态文字颜色 | 附加 |
 |---|---|---|---|---|
-| Idle | Half-open, blink every 4–6 seconds | Slight smile, subtle movement with breathing | Gray `#8A94A6` | Light breathing/floating |
-| Listening | Open, occasional blink | Volume waveform, follows mic amplitude | Teal `#5ED3C6` | Real-time recognition in text area |
-| Thinking | Look up/sideways, slower blinking | Three dots cycling | Amber `#E8B45A` | "Thinking..." |
-| Speaking | Relaxed, blink to rhythm | Opens/closes with TTS amplitude | Blue `#7FB2FF` | Text scrolls with speech |
-| Error | Droopy, brief eye close | Flat | Red `#FF6B6B` | Error text |
-| Exit continuous | Back to idle expression | Smile | Gray | Light vibration |
+| 待机 | 半睁，4–6 秒眨一次 | 轻微微笑，随呼吸微动 | 灰 `#8A94A6` | 轻微呼吸/悬浮 |
+| 在听 | 睁开，偶尔眨 | 音量波形，随麦克风幅度 | 青绿 `#5ED3C6` | 文字区实时识别 |
+| 在想 | 向上/侧看，眨眼变慢 | 三个小点循环 | 琥珀 `#E8B45A` | “正在思考…” |
+| 在说 | 放松，按节奏眨 | 随 TTS 幅度开合 | 蓝 `#7FB2FF` | 文字随播报滚动 |
+| 出错 | 下垂，短暂闭眼 | 平直 | 红 `#FF6B6B` | 错误文案 |
+| 退出连续 | 回到待机表情 | 微笑 | 灰 | 轻震 |
 
-Animation specification:
+动画规范：
 
-- 30fps cap; pause when screen is off / in background; no large bitmap sequences.
-- Blinking, breathing, and mouth shapes are all implemented with ArkUI shape/property animation or SVG, staying flat.
-- State transitions 150–250ms; no exaggerated bouncing.
-- The face has only eyes and mouth and a pure black background; no head outline, nose, or blush. Eyes/mouth stay neutral colors (white/gray); Agent accent color is used only for the top marker and selection page dots.
-- Status text uses semantic colors; ASR recognition text and TTS/reply text stay white; the two must not mix.
+- 30fps 上限；息屏/后台暂停；不使用大位图序列。
+- 眨眼、呼吸、嘴型都用 ArkUI 形状/属性动画或 SVG 实现，保持扁平。
+- 状态切换 150–250ms 过渡；不做夸张弹跳。
+- 脸只有眼睛和嘴，背景纯黑；不画头部轮廓、鼻子、腮红。眼睛/嘴保持中性色（白/灰），Agent 强调色只用于顶部标记和选择页圆点。
+- 状态文字用语义色，ASR 识别文字和 TTS/回复文字保持白色，两者不能混。
 
-### 6.7 Vibration
+### 6.7 震动
 
-- Tap face enter/exit: light vibration.
-- Tap text area single: short vibration; double: heavy vibration.
-- State change (Listening → Thinking → Speaking): one light vibration.
-- Error/rejected (phone in continuous, TUI block): two short vibrations.
-- Auto-exit continuous: one light vibration.
+- 点脸进入/退出：轻震。
+- 点文字区单击：短促震；双击：重震。
+- 状态变化（在听→在想→在说）：轻震一次。
+- 错误/被拒绝（手机在连续、TUI 阻挡）：双短震。
+- 自动退出连续：轻震一次。
 
 ---
 
-## 7. Interaction state machine
+## 7. 交互状态机
 
-| State | Tap face | Tap text area 1x | Tap text area 2x |
+| 状态 | 点脸 | 点文字区 1 下 | 点文字区 2 下 |
 |---|---|---|---|
-| Mode off (idle) | Turn on continuous, start listening | Prompt "tap face to start" | Same as left |
-| Mode on / Listening | Turn off continuous, release microphone | Cancel current sentence, don't send, keep listening | Cancel and clear local pending send, keep listening |
-| Mode on / Thinking | Turn off continuous, stop answer | Stop answer, keep listening | Stop answer and clear local pending send, keep listening |
-| Mode on / Speaking | Turn off continuous, stop TTS | Stop TTS, keep listening | Stop TTS and clear local pending send, keep listening |
-| Phone owns audioOwner | Prompt "Phone is in continuous conversation" | Read-only, no action | Same as left |
-| Watch owns audioOwner | — | — | — |
+| 模式关（待机） | 开连续，开始听 | 提示“点脸开始” | 同左 |
+| 模式开 / 在听 | 关连续，释放麦克风 | 取消当前句，不发送，继续听 | 取消并清空本端待发，继续听 |
+| 模式开 / 在想 | 关连续，停止回答 | 停回答，继续听 | 停回答并清空本端待发，继续听 |
+| 模式开 / 在说 | 关连续，停 TTS | 停 TTS，继续听 | 停 TTS 并清空本端待发，继续听 |
+| 手机拥有 audioOwner | 提示“手机正在连续对话” | 只读，无操作 | 同左 |
+| 手表拥有 audioOwner | — | — | — |
 
-Rules:
+规则：
 
-1. Continuous mode is toggled only by tapping the face.
-2. The text area only ever does ESC and does not change mode.
-3. Auto-exit is triggered only by 30s of silence; manual exit is triggered only by tapping the face.
-4. When the other end owns audioOwner, tapping the face on this end only prompts; no preempt.
+1. 连续模式只由点脸开关。
+2. 文字区永远只做 ESC，不改变模式。
+3. 自动退出只由 30 秒静音触发；手动退出只由点脸触发。
+4. 另一端拥有 audioOwner 时，本端点脸只提示，不抢。
 
 ---
 
-## 8. Data and protocol
+## 8. 数据与协议
 
-### 8.1 P2P messages
+### 8.1 P2P 消息
 
-Wear Engine P2P single message ≤ 4096 bytes; file ≤ 100MB. Message JSON example:
+Wear Engine P2P 单条 ≤ 4096 字节；文件 ≤ 100MB。消息 JSON 示例：
 
 ```json
 {"type":"hello","device":"watch","version":1,"lastSeq":123}
@@ -373,129 +373,129 @@ Wear Engine P2P single message ≤ 4096 bytes; file ≤ 100MB. Message JSON exam
 {"type":"newTopic","agentId":"..."}
 {"type":"messageAdded","seq":125,"messageId":"...","role":"user","text":"..."}
 {"type":"messageDelta","seq":126,"messageId":"...","delta":"..."}
-{"type":"error","code":"TUI_MODE","message":"Topic is in terminal mode"}
+{"type":"error","code":"TUI_MODE","message":"话题在终端模式"}
 {"type":"ack","seq":126}
 ```
 
-- Audio: 16k/mono/16bit PCM, 4KB chunks; each chunk carries seq.
-- Reconnect: the watch sends `hello.lastSeq`, the bridge resends; deduplicate by messageId.
-- Auth: Wear Engine uses bundleName + AGC APP ID; the watch does not store the Hub token.
-- The watch does not connect directly to the Hub and does not initiate Tailscale.
+- 音频：16k/单声道/16bit PCM，4KB 分片；每片带 seq。
+- 断线重连：手表发 `hello.lastSeq`，桥接补发；按 messageId 去重。
+- 鉴权：Wear Engine 使用 bundleName + AGC APP ID；手表不存 Hub token。
+- 手表不直连 Hub，不发起 Tailscale。
 
-### 8.2 Audio ownership
+### 8.2 音频所有权
 
-- `audioOwner` is maintained by the phone bridge, values `phone / watch / none`.
-- Watch `startSession` succeeds → owner=watch; phone `VoicePipeline.releaseMic()`, `resident=false`, stop the long-running task; phone UI shows "Watch is listening".
-- Phone starts continuous → if owner=watch, reject and prompt; if owner=none, owner=phone, notify the watch to stop capture.
-- Exit continuous → release owner; the other end does not auto-take over.
-- Phone returning to foreground must not unconditionally `arm()`; check owner first.
+- `audioOwner` 由手机桥接维护，取值 `phone / watch / none`。
+- 手表 `startSession` 成功 → owner=watch；手机 `VoicePipeline.releaseMic()`，`resident=false`，停长时任务；手机 UI 显示“手表在听”。
+- 手机开始连续 → 若 owner=watch，拒绝并提示；若 owner=none，owner=phone，通知手表停采集。
+- 退出连续 → 释放 owner；另一端不自动接管。
+- 手机回前台不得无条件 `arm()`；先查 owner。
 
 ---
 
-## 9. Non-functional requirements
+## 9. 非功能需求
 
-| Item | Requirement |
+| 项 | 要求 |
 |---|---|
-| Sync latency | Messages/status ≤ 1 second |
-| Watch battery life | No background sync outside continuous mode; continuous mode used on demand, auto-exit after 30s of silence |
-| Animation | 30fps cap, pause when screen is off, no large bitmaps |
-| Privacy | Watch does not store the Hub token; captures mic only in continuous mode; has an ongoing indicator |
-| Stability | P2P disconnect retry 3 times; reconnect catch-up without duplicates |
-| Logging | Watch/bridge each log key states to ease real-device troubleshooting |
-| Package size | Watch HAP as small as possible; do not bundle TTS/ASR models |
+| 同步延迟 | 消息/状态 ≤ 1 秒 |
+| 手表续航 | 连续模式之外不做后台同步；连续模式按需使用，30 秒静音自动退出 |
+| 动画 | 30fps 上限，息屏暂停，不用大位图 |
+| 隐私 | 手表不存 Hub token；只在连续模式采麦；有 ongoing 提示 |
+| 稳定 | P2P 断线重试 3 次；重连补齐不重复 |
+| 日志 | 手表/桥接各自记录关键状态，便于真机排查 |
+| 包体 | 手表 HAP 尽量小；不打包 TTS/ASR 模型 |
 
 ---
 
-## 10. Dependencies, permissions and installation
+## 10. 依赖、权限与安装
 
 ### 10.1 Wear Engine
 
-- AGC → Open Capability Management → Wear Engine, apply for:
-  - "Device basic information" (including P2P messages/files)
-  - "Launch paired device app" (optional, not relied on in v1)
-- Review takes 1–2 weeks; requires submitting a description of use, UI screenshots, and the authorization path.
-- Individual developers can apply; the P2P fingerprint uses the AGC APP ID.
+- AGC → 开放能力管理 → Wear Engine，申请：
+  - 「设备基础信息」（含 P2P 消息/文件）
+  - 「拉起已配对设备应用」（可选，v1 不依赖）
+- 审核 1–2 周；需提交用途说明、界面截图、授权路径。
+- 个人开发者可申请；P2P 指纹使用 AGC APP ID。
 
-### 10.2 Watch permissions
+### 10.2 手表权限
 
 - `ohos.permission.MICROPHONE`
-- `ohos.permission.KEEP_BACKGROUND_RUNNING` (continuous mode long-running task `audioRecording`)
-- Continuous mode requires declaring `backgroundModes: ["audioRecording"]` in UIAbility
+- `ohos.permission.KEEP_BACKGROUND_RUNNING`（连续模式长时任务 `audioRecording`）
+- 连续模式需在 UIAbility 声明 `backgroundModes: ["audioRecording"]`
 
-### 10.3 Phone-side changes
+### 10.3 手机端改动
 
-- Add the watch bridge service: P2P server, audioOwner, event log, topic/Agent resolution, serialization.
-- Bridge resident: long-running task + persistent notification; stays available when the phone is locked/in background; no auto-recovery promised after being swiped away.
-- VoicePipeline adds a `releaseMic()` call and `arm()` suppression when `audioOwner=watch`.
-- Pinned Agent list sync; lift the pin count limit (currently 4).
-- Topic naming supports the `WATCH ·` prefix; TUI block prompt.
-- Optional: integrate Wear Engine `startRemoteApp` so the watch can launch the phone app; requires a separate permission application and acceptance.
+- 新增手表桥接服务：P2P 服务端、audioOwner、事件日志、话题/Agent 解析、串行化。
+- 桥接常驻：长时任务 + 常驻通知；手机锁屏/后台时保持可用；被划掉后不承诺自动恢复。
+- VoicePipeline 增加 `releaseMic()` 调用与 `audioOwner=watch` 时的 `arm()` 抑制。
+- pinned Agent 列表同步；放开 pin 数量上限（当前 4 个）。
+- 话题命名支持 `WATCH ·` 前缀；TUI 阻挡提示。
+- 可选：接入 Wear Engine `startRemoteApp`，让手表拉起手机 App；需单独申请权限并验收。
 
-### 10.4 Installation checklist
+### 10.4 安装清单
 
-1. Watch developer mode → HDC/WLAN debugging
-2. PC and watch on the same Wi-Fi, `hdc tconn <IP>:5555`
-3. `hdc shell bm get -u` to get the UDID, register the debug device on AGC
-4. Create the `com.ronnie.jarviswatch` app on AGC, apply for an independent debug certificate/profile
-5. Build the wearable HAP, `hdc install -r`
-6. Signing error 9568322 → UDID not in the profile
+1. 手表开发者模式 → HDC/WLAN 调试
+2. PC 与手表同一 Wi-Fi，`hdc tconn <IP>:5555`
+3. `hdc shell bm get -u` 取 UDID，AGC 注册 debug 设备
+4. AGC 创建 `com.ronnie.jarviswatch` 应用，申请独立 debug 证书/profile
+5. 构建 wearable HAP，`hdc install -r`
+6. 签名报 9568322 → UDID 未进 profile
 
 ---
 
-## 11. Milestones and acceptance
+## 11. 里程碑与验收
 
-| Milestone | Content | Estimate |
+| 里程碑 | 内容 | 预估 |
 |---|---|---|
-| M0 | hello world wearable HAP on the watch, verify HDC/signing/installation | 1 day |
-| M1 | Wear Engine P2P echo, phone↔watch connected | 1–2 days after permission is granted |
-| M2 | Single-turn voice: watch mic → phone ASR → phone TTS → watch display | 2–3 days |
-| M3 | Continuous mode + tap-face toggle + text area ESC + audioOwner | 3–5 days |
-| M4 | Sync, topics, Agent, TUI block | 3–5 days |
-| M5 | Notifications, approval, animation/vibration polish | 2–3 days |
+| M0 | hello world wearable HAP 上表，验证 HDC/签名/安装 | 1 天 |
+| M1 | Wear Engine P2P 回声，手机↔手表打通 | 权限下来后 1–2 天 |
+| M2 | 单轮语音：手表麦 → 手机 ASR → 手机 TTS → 手表显示 | 2–3 天 |
+| M3 | 连续模式 + 点脸开关 + 文字区 ESC + audioOwner | 3–5 天 |
+| M4 | 同步、话题、Agent、TUI 阻挡 | 3–5 天 |
+| M5 | 通知、审批、动画/震动打磨 | 2–3 天 |
 
-### Acceptance table
+### 验收表
 
-| # | Acceptance item | Pass criteria |
+| # | 验收项 | 通过标准 |
 |---|---|---|
-| A1 | Installation | Can install and launch the hello world HAP on WATCH 6 |
-| A2 | P2P | Watch sends a message, phone receives it within 1 second; vice versa |
-| A3 | Continuous mode | Tap face to enter, auto loop; tap face again to exit |
-| A4 | End independence | Phone enables continuous, watch doesn't auto-open mic/enter; vice versa |
-| A5 | Preemption | One end in continuous, the other end tap face/start only prompts, no preempt |
-| A6 | ESC | Text area 1 tap stops current answer/cancels current sentence; 2 taps stops and clears local pending send; neither exits continuous |
-| A7 | Single microphone | Only one end capturing at any time |
-| A8 | Single speaker | Only one end speaking at any time |
-| A9 | Sync | Same topic, both ends' messages, streaming text, and status consistent, ≤1 second |
-| A10 | Reconnect | After disconnect/reconnect, catch up without duplicates |
-| A11 | Topics | Phone/watch topics mutually visible and switchable; new topic/continue phone/back to watch work |
-| A12 | TUI | Watch write only prompts, no forced switch; text can be resent |
-| A13 | Agent | Pinned list synced, unlimited; cannot switch while answering |
-| A14 | Animation | Idle blink, breathing; listening/thinking/speaking expressions (only eyes and mouth, pure black background); status text uses semantic colors distinguished from white ASR/TTS text; pauses when screen is off |
-| A15 | Battery life | Continuous mode auto-exits after 30s of silence; no background resident sync |
-| A16 | Phone bridge | Watch usable when phone is locked/in background; after swiping away the phone app the watch clearly prompts "Phone app not running", no silent failure |
-| A17 | Circular text | Replies wrap adaptively line by line narrowing to the round screen; 5-line body, on overflow line 6 `… …`; no clipping, no leading punctuation |
+| A1 | 安装 | WATCH 6 上能装并启动 hello world HAP |
+| A2 | P2P | 手表发出消息，手机 1 秒内收到；反之亦然 |
+| A3 | 连续模式 | 点脸进入，自动循环；再点脸退出 |
+| A4 | 两端独立 | 手机开连续，手表不自动开麦/进入；反之亦然 |
+| A5 | 抢占 | 一端在连续，另一端点脸/开始只提示，不抢 |
+| A6 | ESC | 文字区 1 下停当前回答/取消当前句；2 下停并清本端待发；均不退出连续 |
+| A7 | 麦克风唯一 | 任意时刻只有一个端在采集 |
+| A8 | 出声唯一 | 任意时刻只有一个端在播报 |
+| A9 | 同步 | 同一话题两端消息、流式文本、状态一致，≤1 秒 |
+| A10 | 重连 | 断连重连后补齐且不重复 |
+| A11 | 话题 | 手机/手表话题互见、互切；新话题/继续手机/回到手表可用 |
+| A12 | TUI | 手表写入只提示，不强切；文本可重发 |
+| A13 | Agent | pinned 列表同步，不限量；回答中不可切 |
+| A14 | 动画 | 待机眨眼、呼吸；在听/在想/在说出表情（只有眼睛和嘴，纯黑背景）；状态文字用语义色，与白色 ASR/TTS 文字区分；息屏暂停 |
+| A15 | 续航 | 连续模式 30 秒静音自动退出；无后台常驻同步 |
+| A16 | 手机桥接 | 手机锁屏/后台时手表可用；划掉手机 App 后手表明确提示“手机端未运行”，不静默失败 |
+| A17 | 圆形文字 | 回复按圆屏逐行收窄自适应断行；5 行正文，溢出时第 6 行 `… …`；无裁切、无行首标点 |
 
 ---
 
-## 12. Risks and open questions
+## 12. 风险与待确认
 
-1. **Wear Engine individual developer P2P approval**: 1–2 weeks, may be asked for additional materials; submit first.
-2. **P2P throughput/latency**: 4KB per message, 16k PCM about 8 messages/second; needs real-device testing; if insufficient, switch to Opus or per-sentence file transfer.
-3. **Watch mic pickup in car/outdoors**: car mic is unavailable, watch mic needs real SNR testing.
-4. **Watch continuous mode power consumption**: long-running task + microphone; needs real hourly power testing, shorten auto-exit time if necessary.
-5. **Phone background survival**: whether the existing long-running task is sufficient; if the bridge is killed the watch disconnects.
-6. **Pinned Agent limit**: phone currently has 4, needs lifting; ArcList performance with many pins.
-7. **Output end**: v1 uses phone sound; watch sound needs audio return, listed as a v1.1 option.
-8. **TUI/Codex active writer**: only prompt, no switch, to avoid double writes.
-9. **HarmonyOS API 26 details**: Wear Engine, long-running task, and audio routing subject to real device.
-10. **Phone bridge killed**: after the user swipes away the phone app or the system reclaims it for power saving, the watch is unavailable; v1 only prompts, no auto-recovery promised; `startRemoteApp` requires a separate application and verification.
+1. **Wear Engine 个人开发者 P2P 审批**：1–2 周，可能被要求补材料；先提交。
+2. **P2P 吞吐/延迟**：4KB/条，16k PCM 约 8 条/秒；需真机测；不行改 Opus 或按句传文件。
+3. **手表麦在车内/户外的拾音**：车机麦不可用，手表麦需实测信噪比。
+4. **手表连续模式的功耗**：长时任务 + 麦克风；需实测每小时耗电，必要时缩短自动退出时间。
+5. **手机端后台存活**：现有长时任务是否足够；桥接被杀则手表断开。
+6. **pinned Agent 上限**：手机当前 4 个，需放开；大量 pin 时 ArcList 性能。
+7. **输出端**：v1 手机出声；手表出声需音频回传，列为 v1.1 可选项。
+8. **TUI/Codex active writer**：只提示不切换，避免双写。
+9. **HarmonyOS API 26 细节**：Wear Engine、长时任务、音频路由以真机为准。
+10. **手机桥接被杀**：用户划掉手机 App 或系统省电回收后，手表不可用；v1 只提示，不承诺自动恢复；`startRemoteApp` 需单独申请并验证。
 
 ---
 
-## 13. References
+## 13. 参考
 
-- Wear Engine access application: https://developer.huawei.com/consumer/cn/doc/HarmonyOS-Guides/wearengine_apply
-- Wearable real-device debugging: https://developer.huawei.com/consumer/cn/doc/harmonyOS-faqs/faqs-app-debugging-76
-- Long-running task: https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/continuous-task
-- Background recording: https://developer.huawei.com/consumer/cn/doc/harmonyOS-guides/background-recording
-- Crown event: https://developer.huawei.com/consumer/cn/doc/doccenter-capabilities/arkts-common-events-crown-event
+- Wear Engine 接入申请：https://developer.huawei.com/consumer/cn/doc/HarmonyOS-Guides/wearengine_apply
+- Wearable 真机调试：https://developer.huawei.com/consumer/cn/doc/harmonyOS-faqs/faqs-app-debugging-76
+- 长时任务：https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/continuous-task
+- 后台录音：https://developer.huawei.com/consumer/cn/doc/harmonyOS-guides/background-recording
+- 表冠事件：https://developer.huawei.com/consumer/cn/doc/doccenter-capabilities/arkts-common-events-crown-event
