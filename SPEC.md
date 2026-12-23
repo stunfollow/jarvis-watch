@@ -181,7 +181,7 @@ Hub（Workbench 网关）
 - 手表同步手机端 pinned Agent 列表，**不设数量上限**；pin/unpin 只在手机端操作。
 - 手机端当前 pin 上限（4 个）需要放开或确认可扩展，否则无法满足“不限量”。
 - 切换方式：
-  1. 语音：`换 host-a.Covis`
+  1. 语音：`换 host-b.demo-agent`
   2. 点顶部 Agent 行 → 选择页：`ArcList`，当前项自动居中，表冠滚/点选，右滑返回
 - 回答中不允许切 Agent；提示“回答中，先停一下”。
 - 每个 Agent 独立 `WATCH ·` 话题；切 Agent 同时切话题。
@@ -277,7 +277,7 @@ Hub（Workbench 网关）
         ╭──────────────────╮
       ╱   选择 Agent 3/12   ╲
      │   ● host-a.Jarvis   当前  │
-     │   ○ host-a.Covis          │
+     │   ○ host-b.demo-agent    │
      │   ○ host-b.Jarvis         │
      │   ○ ...               │
      │      ↕ 表冠滚动        │

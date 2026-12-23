@@ -2,6 +2,8 @@
 
 JARVIS 手表版（华为 WATCH 6 / HarmonyOS 7.0，ArkTS Stage，API 26）。手表作为**薄客户端**：负责抬手即用的界面、表情动画、麦克风采集与 Wear Engine P2P 通信；ASR / TTS / 模型推理与 Hub 连接由手机端 [jarvis-phone](https://github.com/stunfollow/jarvis-phone) 完成。
 
+相关仓库：[jarvis-phone](https://github.com/stunfollow/jarvis-phone)（手机端 App）· [jarvis-backend](https://github.com/stunfollow/jarvis-backend)（电脑 / 服务器端 Hub 网关）· [Jarvis-mac](https://github.com/stunfollow/Jarvis-mac)（macOS 桌面版）
+
 - bundleName：`com.ronnie.jarviswatch`
 - 当前版本：0.1.0
 - 形态：wearable 应用（466×466 圆屏），另含桌面服务卡片
@@ -68,6 +70,8 @@ WATCH_SERIAL=<hdc 目标> ./build.sh install   # 安装到手表
 `./build.sh` 会自动临时注入并在构建后还原；也可以按提示手动替换两个占位符。
 
 手机端 `jarvis-phone` 的 `module.json5` 需填写 AGC Client ID，其 `WatchBridge.ets` 的 `WATCH_APP_ID` 对应手表签名 profile 的 `app-identifier`；配对还要求：手机与手表应用来自同一 AGC 项目、Wear Engine 权限已开通、AGC 应用已配置签名证书 SHA256 指纹、HC 侧 profile 中 app-identifier 匹配。
+
+> 注：Wear Engine 能力需要华为审核，通常 **1–2 周**，提交时需附用途说明、界面截图、授权路径（详见 [SPEC.md](SPEC.md)）。建议先在手机上装好 `jarvis-phone` 并跑通，再加手表。
 
 ## 许可
 
