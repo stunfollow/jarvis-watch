@@ -1,6 +1,6 @@
 {
   "name": "jarvis-watch",
-  "displayName": "JARVIS 手表版（WATCH 6）",
+  "displayName": "JARVIS Watch Edition (WATCH 6)",
   "version": "0.1.0",
   "status": "spec",
   "date": "2026-12-08",
@@ -17,38 +17,38 @@
     "forceStopBehavior": "unavailable",
     "optionalStartRemoteApp": true
   },
-  "summary": "手表负责抬手即用，手机负责 ASR/TTS/Hub；两端同话题双向同步；连续模式与音频所有权按端独立。",
+  "summary": "The watch handles glanceable use; the phone handles ASR/TTS/Hub; both ends sync bidirectionally on the same topic; continuous mode and audio ownership are independent per end.",
   "scope": {
     "in": [
-      "连续对话（点脸开关）",
-      "文字区 ESC（单击/双击）",
-      "手表麦克风采集 + P2P 音频",
-      "手机中转 ASR/TTS/Hub",
-      "同话题双向同步",
-      "话题/Agent 切换",
-      "脸部表情与眨眼动画",
-      "震动反馈",
-      "debug HAP 安装"
+      "Continuous conversation (tap-face toggle)",
+      "Text area ESC (single/double tap)",
+      "Watch microphone capture + P2P audio",
+      "Phone relay for ASR/TTS/Hub",
+      "Bidirectional sync on the same topic",
+      "Topic/Agent switching",
+      "Face expressions and blinking animation",
+      "Vibration feedback",
+      "Debug HAP installation"
     ],
     "out": [
-      "手表独立于手机工作",
-      "手表装 Tailscale 或直连 Hub",
-      "手表端 Core Speech Kit / 本地 TTS",
-      "手表 TUI / ArkWeb",
-      "手表文字输入",
-      "已发送消息撤回",
-      "v1 应用市场上架"
+      "Watch working independently of the phone",
+      "Watch installing Tailscale or connecting directly to Hub",
+      "Watch-side Core Speech Kit / local TTS",
+      "Watch TUI / ArkWeb",
+      "Watch text input",
+      "Retracting sent messages",
+      "v1 app market release"
     ]
   },
   "keyRules": [
-    "点脸只开关连续模式",
-    "文字区只做 ESC，不改变连续模式",
-    "同一时刻只有一个 audioOwner",
-    "手机开连续不带动手表，反之亦然",
-    "同一话题同一时刻只有一个 writer",
-    "TUI 模式下手表写入只提示，不强制切换",
-    "ASR/TTS 文字白色；状态文字用语义色",
-    "脸只有眼睛和嘴，背景纯黑"
+    "Tap face only toggles continuous mode",
+    "Text area only does ESC and does not change continuous mode",
+    "Only one audioOwner at any time",
+    "Enabling continuous on the phone does not trigger the watch, and vice versa",
+    "Only one writer per topic at any time",
+    "In TUI mode, watch writes only prompt and do not force a switch",
+    "ASR/TTS text is white; status text uses semantic colors",
+    "Face has only eyes and mouth, pure black background"
   ],
   "audio": {
     "watchMic": true,
@@ -64,27 +64,27 @@
     "watchForegroundOnly": true
   },
   "milestones": [
-    {"id": "M0", "title": "hello world HAP 安装", "estimate": "1d"},
-    {"id": "M1", "title": "Wear Engine P2P 打通", "estimate": "1-2d"},
-    {"id": "M2", "title": "单轮语音闭环", "estimate": "2-3d"},
-    {"id": "M3", "title": "连续模式 + ESC + audioOwner", "estimate": "3-5d"},
-    {"id": "M4", "title": "同步 + 话题 + Agent", "estimate": "3-5d"},
-    {"id": "M5", "title": "通知 + 审批 + 动画打磨", "estimate": "2-3d"}
+    {"id": "M0", "title": "hello world HAP installation", "estimate": "1d"},
+    {"id": "M1", "title": "Wear Engine P2P connected", "estimate": "1-2d"},
+    {"id": "M2", "title": "Single-turn voice loop", "estimate": "2-3d"},
+    {"id": "M3", "title": "Continuous mode + ESC + audioOwner", "estimate": "3-5d"},
+    {"id": "M4", "title": "Sync + topics + Agent", "estimate": "3-5d"},
+    {"id": "M5", "title": "Notifications + approval + animation polish", "estimate": "2-3d"}
   ],
   "dependencies": [
-    "Wear Engine「设备基础信息」+「拉起已配对设备应用」AGC 审核 1-2 周",
-    "WATCH 6 开发者模式 + HDC/WLAN 调试 + UDID 注册",
-    "独立 debug 证书与 profile（com.ronnie.jarviswatch）",
-    "手机端桥接服务与 VoicePipeline releaseMic/arm 抑制",
-    "手机端 pinned Agent 数量上限放开"
+    "Wear Engine \"Device basic information\" + \"Launch paired device app\" AGC review 1-2 weeks",
+    "WATCH 6 developer mode + HDC/WLAN debugging + UDID registration",
+    "Independent debug certificate and profile (com.ronnie.jarviswatch)",
+    "Phone-side bridge service and VoicePipeline releaseMic/arm suppression",
+    "Phone-side pinned Agent count limit lifted"
   ],
   "openRisks": [
-    "Wear Engine 个人开发者审批",
-    "P2P 吞吐与延迟",
-    "手表麦拾音质量",
-    "连续模式功耗",
-    "手机后台存活",
-    "TUI/Codex active writer 冲突",
-    "v1 手机出声在口袋场景的听感"
+    "Wear Engine individual developer approval",
+    "P2P throughput and latency",
+    "Watch mic pickup quality",
+    "Continuous mode power consumption",
+    "Phone background survival",
+    "TUI/Codex active writer conflict",
+    "Listening experience of v1 phone output in pocket scenarios"
   ]
 }
