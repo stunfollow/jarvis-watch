@@ -47,7 +47,7 @@ WATCH 6 是 HarmonyOS 7.0 的 wearable（ArkTS Stage），可以安装自签名 
 |---|---|
 | 手表端 | `com.ronnie.jarviswatch`，独立 HAP、独立签名 |
 | 手机桥接 | jarvis-phone 内新增的手表服务模块，负责 P2P、音频所有权、事件分发 |
-| Hub | 现有 Workbench 网关，对话与 Agent 的唯一事实源 |
+| Hub | jarvis-backend Hub 网关，对话与 Agent 的唯一事实源 |
 | 连续模式 | 一次开启后自动“听 → 发 → 答 → 再听”的循环 |
 | ESC | 停当前回答 / 取消当前句，不退出连续模式 |
 | audioOwner | 当前唯一拥有麦克风和出声权的端：`phone / watch / none` |
@@ -70,7 +70,7 @@ WATCH 6 是 HarmonyOS 7.0 的 wearable（ArkTS Stage），可以安装自签名 
   ├─ 现有 VoicePipeline（ASR/TTS）
   └─ 现有 HubClient
         ⇅ Tailscale 100.x
-Hub（Workbench 网关）
+Hub（jarvis-backend）
 ```
 
 职责：
